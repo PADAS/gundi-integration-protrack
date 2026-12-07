@@ -1,6 +1,6 @@
 import pydantic
 
-from app.actions.core import AuthActionConfiguration, PullActionConfiguration, ExecutableActionMixin
+from app.actions.core import AuthActionConfiguration, PullActionConfiguration, InternalActionConfiguration, ExecutableActionMixin
 from app.services.errors import ConfigurationNotFound
 from app.services.utils import find_config_for_action, UIOptions, FieldWithUIOptions, GlobalUISchemaOptions
 
@@ -30,7 +30,7 @@ class PullObservationsConfig(PullActionConfiguration):
     )
 
 
-class PlaybackConfig(PullActionConfiguration):
+class PlaybackConfig(InternalActionConfiguration):
     access_token: str = None
     device_info: dict
     imei: str
