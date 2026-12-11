@@ -150,3 +150,49 @@ async def test_action_playback_http_error(mocker, integration_v2, mock_publish_e
 
     with pytest.raises(httpx.HTTPStatusError):
         await action_playback(integration, action_config)
+
+
+@pytest.mark.parametrize("configured, expected", [(None, "vehicle"), ("", "vehicle"), ("  truck ", "truck")])
+def test_pull_config_subject_type_defaults_to_vehicle(configured, expected):
+    data = {} if configured is None else {"subject_type": configured}
+
+    assert PullObservationsConfig.parse_obj(data).subject_type == expected
+
+
+@pytest.mark.asyncio
+async def test_action_pull_observations_passes_the_subject_type_to_playback(mocker, integration_v2, mock_publish_event):
+    mocker.patch("app.actions.client.get_devices", return_value=[
+        DeviceResponse.parse_obj({"imei": "12345", "devicename": "device"})
+    ])
+    mocker.patch("app.services.state.IntegrationStateManager.get_state", return_value=None)
+    mocker.patch("app.services.activity_logger.publish_event", mock_publish_event)
+    trigger = mocker.patch("app.actions.handlers.trigger_action", return_value=None)
+    integration_v2.configurations[2].data = {"account": "user", "password": "pass"}
+
+    await action_pull_observations(integration_v2, PullObservationsConfig(subject_type="truck"))
+
+    assert trigger.call_args.kwargs["config"].subject_type == "truck"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("subject_type, expected", [(None, "vehicle"), ("truck", "truck")])
+async def test_action_playback_sends_the_configured_subject_type(mocker, integration_v2, mock_publish_event, subject_type, expected):
+    mocker.patch("app.actions.client.get_playback_observations", return_value=[
+        PlaybackResponse.parse_obj({"gpstime": datetime.now(timezone.utc), "latitude": 0, "longitude": 0, "speed": 0, "course": 0})
+    ])
+    mocker.patch("app.services.activity_logger.publish_event", mock_publish_event)
+    mocker.patch("app.actions.handlers.state_manager.set_state", return_value=None)
+    send = mocker.patch("app.actions.handlers.send_observations_to_gundi", return_value=[{}])
+    integration_v2.configurations[2].data = {"account": "user", "password": "pass"}
+    config = {"device_info": {"imei": "12345", "devicename": "device"}, "imei": "12345", "begintime": 0, "endtime": 0}
+    if subject_type:
+        config["subject_type"] = subject_type
+
+    await action_playback(integration_v2, PlaybackConfig.parse_obj(config))
+
+    observations = send.call_args.kwargs["observations"]
+    assert [o["subject_type"] for o in observations] == [expected]
+
+
+def test_type_description_defaults_to_the_portal_text():
+    assert settings.INTEGRATION_TYPE_DESCRIPTION == "Vehicle movements from ProTrack, about every five minutes."
