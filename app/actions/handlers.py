@@ -5,7 +5,7 @@ import app.actions.client as client
 
 from math import ceil
 from datetime import datetime, timedelta, timezone
-from app.actions.configurations import AuthenticateConfig, PullObservationsConfig, PlaybackConfig, get_auth_config
+from app.actions.configurations import DEFAULT_SUBJECT_TYPE, AuthenticateConfig, PullObservationsConfig, PlaybackConfig, get_auth_config
 from app.services.action_scheduler import trigger_action
 from app.services.activity_logger import activity_logger
 from app.services.gundi import send_observations_to_gundi
@@ -19,7 +19,7 @@ state_manager = IntegrationStateManager()
 PROTRACK_BASE_URL = "https://api.protrack365.com/api"
 
 
-def transform(device, observation):
+def transform(device, observation, subject_type=DEFAULT_SUBJECT_TYPE):
     device_info = device.copy()
     device_imei = device_info.pop("imei")
     device_name = device_info.pop("devicename")
@@ -28,7 +28,7 @@ def transform(device, observation):
         "source_name": device_name,
         "source": device_imei,
         "type": "tracking-device",
-        "subject_type": "vehicle",
+        "subject_type": subject_type,
         "recorded_at": observation.gpstime,
         "location": {
             "lat": observation.latitude,
@@ -85,7 +85,8 @@ async def action_pull_observations(integration, action_config: PullObservationsC
                     "device_info": device.dict(),
                     "imei": device.imei,
                     "begintime": begin_time,
-                    "endtime": ceil(now.timestamp())
+                    "endtime": ceil(now.timestamp()),
+                    "subject_type": action_config.subject_type,
                 }
                 parsed_config = PlaybackConfig.parse_obj(config)
                 await trigger_action(integration.id, "playback", config=parsed_config)
@@ -112,7 +113,10 @@ async def action_playback(integration, action_config: PlaybackConfig):
         observations = await client.get_playback_observations(integration, base_url, action_config, auth_config)
         if observations:
             logger.info(f"Extracted {len(observations)} observations for device {action_config.imei}")
-            transformed_data = [transform(action_config.device_info, obs) for obs in observations]
+            transformed_data = [
+                transform(action_config.device_info, obs, subject_type=action_config.subject_type)
+                for obs in observations
+            ]
 
             for i, batch in enumerate(generate_batches(transformed_data, 200)):
                 logger.info(f'Sending observations batch #{i}: {len(batch)} observations. Device: {action_config.imei}')

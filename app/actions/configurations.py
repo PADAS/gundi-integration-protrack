@@ -17,6 +17,10 @@ class AuthenticateConfig(AuthActionConfiguration, ExecutableActionMixin):
     )
 
 
+# The subject type ProTrack positions have always carried.
+DEFAULT_SUBJECT_TYPE = "vehicle"
+
+
 class PullObservationsConfig(PullActionConfiguration):
     default_lookback_days: int = FieldWithUIOptions(
         3,
@@ -28,6 +32,20 @@ class PullObservationsConfig(PullActionConfiguration):
             widget="range",
         )
     )
+    subject_type: str = FieldWithUIOptions(
+        DEFAULT_SUBJECT_TYPE,
+        title="Subject type",
+        description=(
+            "The EarthRanger subject type given to vehicles seen for the first time, for example car "
+            "or truck. Defaults to vehicle. Vehicles already in EarthRanger keep their type."
+        ),
+    )
+
+    @pydantic.validator("subject_type", pre=True)
+    def _blank_subject_type_is_the_default(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+        return value or DEFAULT_SUBJECT_TYPE
 
 
 class PlaybackConfig(PullActionConfiguration):
@@ -37,6 +55,7 @@ class PlaybackConfig(PullActionConfiguration):
     begintime: int
     endtime: int
     max_observations: int = 1000
+    subject_type: str = DEFAULT_SUBJECT_TYPE
 
 
 def get_auth_config(integration):
